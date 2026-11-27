@@ -12,10 +12,38 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 st.set_page_config(
-    page_title="KDV Muavin & XML Fatura Denetim Portalı",
+    page_title="Aylık KDV Denetimi Modülü",
     page_icon="📊",
     layout="wide",
 )
+
+# =========================================================
+# GİRİŞ / ŞİFRE KORUMASI (ŞİFRE: 1903)
+# =========================================================
+GIRIS_SIFRESI = "1903"
+
+if "auth_ok" not in st.session_state:
+    st.session_state.auth_ok = False
+
+if not st.session_state.auth_ok:
+    st.markdown("## Aylık KDV Denetimi Modülü")
+    st.caption("Devam etmek için modül erişim şifresini girin.")
+
+    _, mid_col, _ = st.columns([1, 1.4, 1])
+    with mid_col:
+        with st.form("login_form", clear_on_submit=False):
+            sifre_girisi = st.text_input("Şifre", type="password", placeholder="Şifreyi girin")
+            giris_butonu = st.form_submit_button("Giriş Yap", type="primary", use_container_width=True)
+
+        if giris_butonu:
+            if sifre_girisi == GIRIS_SIFRESI:
+                st.session_state.auth_ok = True
+                st.rerun()
+            else:
+                st.error("Hatalı şifre. Lütfen tekrar deneyin.")
+
+    st.stop()
+
 
 # =========================================================
 # 1. MUAVİN EXCEL AYIRICI + TEK SATIRDA BİRLEŞTİRME & KDV ORANLARI
@@ -655,26 +683,29 @@ def build_styled_excel_bytes(sheets_dict):
 
 
 # =========================================================
-# 5. STREAMLIT ARAYÜZÜ
+# 5. ANA UYGULAMA ARAYÜZÜ
 # =========================================================
-st.title("📊 KDV Muavin, XML Fatura & Beyanname Denetim Portalı")
+st.title("Aylık KDV Denetimi Modülü")
 st.caption("191 / 391 Muavin birleştirme, Alış / Satış XML mal & hizmet kalem ayrıştırma ve KDV mutabakatı")
 
 with st.sidebar:
-    st.header("⚙️ Denetim Ayarları")
+    st.header("Denetim Ayarları")
     kdv_tol = st.number_input("KDV Fark Toleransı (TL)", min_value=0.0, value=0.05, step=0.01)
     matrah_tol = st.number_input("Matrah Fark Toleransı (TL)", min_value=0.0, value=1.00, step=0.50)
     st.info("Çok sayıda alış/satış XML faturasını tek bir **.zip** dosyası halinde yüklemek hız kazandırır.")
+    if st.button("Oturumu Kilitle", use_container_width=True):
+        st.session_state.auth_ok = False
+        st.rerun()
 
 col1, col2 = st.columns(2)
 with col1:
-    u_191 = st.file_uploader("1️⃣ Muavin Excel — 191 İndirilecek KDV", type=["xlsx", "xls"], accept_multiple_files=True, key="m191")
-    u_alis = st.file_uploader("3️⃣ Alış Faturaları — XML / Toplu ZIP", type=["xml", "zip"], accept_multiple_files=True, key="alis")
+    u_191 = st.file_uploader("1. Muavin Excel — 191 İndirilecek KDV", type=["xlsx", "xls"], accept_multiple_files=True, key="m191")
+    u_alis = st.file_uploader("3. Alış Faturaları — XML / Toplu ZIP", type=["xml", "zip"], accept_multiple_files=True, key="alis")
 with col2:
-    u_391 = st.file_uploader("2️⃣ Muavin Excel — 391 Hesaplanan KDV", type=["xlsx", "xls"], accept_multiple_files=True, key="m391")
-    u_satis = st.file_uploader("4️⃣ Satış Faturaları — XML / ZIP", type=["xml", "zip"], accept_multiple_files=True, key="satis")
+    u_391 = st.file_uploader("2. Muavin Excel — 391 Hesaplanan KDV", type=["xlsx", "xls"], accept_multiple_files=True, key="m391")
+    u_satis = st.file_uploader("4. Satış Faturaları — XML / ZIP", type=["xml", "zip"], accept_multiple_files=True, key="satis")
 
-u_beyan = st.file_uploader("5️⃣ İsteğe Bağlı: KDV Beyannamesi Taslak / Tahakkuk PDF", type=["pdf"], accept_multiple_files=False, key="beyan")
+u_beyan = st.file_uploader("5. İsteğe Bağlı: KDV Beyannamesi Taslak / Tahakkuk PDF", type=["pdf"], accept_multiple_files=False, key="beyan")
 
 if not any([u_191, u_391, u_alis, u_satis, u_beyan]):
     st.warning("Başlamak için yukarıdaki alanlardan en az birini yükleyin.")
@@ -804,7 +835,6 @@ with st.spinner("Dosyalar ayrıştırılıyor ve mutabakat hesaplanıyor..."):
     }
     excel_bytes = build_styled_excel_bytes(excel_sheets)
 
-# --- ÜST METRİK KARTLARI ---
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("191 Muavin İnd. KDV", f"{ind_kdv_muavin:,.2f} TL", f"Fark: {ind_kdv_muavin - ind_kdv_xml:,.2f} TL")
 m2.metric("Alış XML İnd. KDV", f"{ind_kdv_xml:,.2f} TL", f"{len(alis_ozet_df)} fatura")
@@ -812,21 +842,20 @@ m3.metric("391 Muavin Hes. KDV", f"{hes_kdv_muavin:,.2f} TL", f"Fark: {hes_kdv_m
 m4.metric("Satış XML Hes. KDV", f"{hes_kdv_xml:,.2f} TL", f"{len(satis_ozet_df)} fatura")
 
 st.download_button(
-    label="📥 Denetim Excel Raporunu İndir (.xlsx)",
+    label="Denetim Excel Raporunu İndir (.xlsx)",
     data=excel_bytes,
-    file_name="ana_denetim_streamlit_rapor.xlsx",
+    file_name="aylik_kdv_denetimi_rapor.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     type="primary",
 )
 
-# --- SEKMELİ ÖNİZLEME ---
 tabs = st.tabs([
-    "📌 Genel Özet & Mutabakat",
-    "📒 191 & 391 Birleşik Muavin",
-    "📦 Alış Mal / Hizmet İçeriği",
-    "🧾 Satış Mal / Hizmet İçeriği",
-    "⚠️ Farklı Kayıtlar & Karşılaştırma",
-    "📄 Beyanname PDF & Log",
+    "Genel Özet & Mutabakat",
+    "191 & 391 Birleşik Muavin",
+    "Alış Mal / Hizmet İçeriği",
+    "Satış Mal / Hizmet İçeriği",
+    "Farklı Kayıtlar & Karşılaştırma",
+    "Beyanname PDF & Log",
 ])
 
 with tabs[0]:
